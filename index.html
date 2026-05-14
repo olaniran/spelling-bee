@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spelling Bee Practice</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary: #008751; /* Nigerian Green */
+            --success: #2ecc71;
+            --warning: #f1c40f;
+            --danger: #e74c3c;
+            --bg: #f8fafc;
+        }
+        body {
+            font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+            background: linear-gradient(135deg, #f0fff4 0%, #dcfce7 100%);
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; margin: 0;
+        }
+        .app-card {
+            background: white; padding: 2rem; border-radius: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            width: 90%; max-width: 500px; text-align: center;
+            border: 6px solid var(--primary);
+        }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .stars { font-size: 1.2rem; color: #15803d; font-weight: bold; }
+        .timer { font-size: 1.1rem; font-weight: bold; color: var(--danger); background: #fee2e2; padding: 5px 12px; border-radius: 20px; }
+        
+        .difficulty-bins { margin-bottom: 1.5rem; display: flex; justify-content: center; gap: 8px; }
+        .diff-btn { padding: 10px 18px; border: none; border-radius: 15px; cursor: pointer; opacity: 0.4; font-weight: bold; transition: 0.3s; font-size: 0.9rem; }
+        .diff-btn.active { opacity: 1; transform: scale(1.1); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .easy { background: #bbf7d0; color: #166534; }
+        .medium { background: #fef08a; color: #854d0e; }
+        .hard { background: #fecaca; color: #991b1b; }
+
+        input {
+            width: 85%; padding: 15px; font-size: 2.2rem;
+            border: 4px solid #e2e8f0; border-radius: 15px;
+            text-align: center; margin: 1rem 0; outline: none;
+        }
+        input:focus { border-color: var(--primary); }
+
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button.main {
+            padding: 18px; font-size: 1.2rem; border: none; border-radius: 15px;
+            cursor: pointer; font-weight: bold; transition: all 0.2s;
+        }
+        .btn-hear { background: var(--primary); color: white; grid-column: span 2; box-shadow: 0 4px 0 #005e38; }
+        .btn-check { background: var(--success); color: white; box-shadow: 0 4px 0 #239b56; }
+        .btn-hint { background: #64748b; color: white; box-shadow: 0 4px 0 #475569; }
+        button:active { transform: translateY(3px); box-shadow: none; }
+
+        #feedback { margin-top: 1.5rem; font-size: 1.4rem; min-height: 1.6em; font-weight: bold; }
+        .voice-status { font-size: 0.8rem; color: #94a3b8; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="app-card">
+    <div class="header">
+        <div class="stars" id="starContainer">Score: 0</div>
+        <div class="timer" id="timerDisplay">60s</div>
+    </div>
+
+    <h2 style="color: #1e293b; margin: 0.5rem 0;">Spelling Bee 🐝</h2>
+
+    <div class="difficulty-bins">
+        <button class="diff-btn easy active" onclick="setDiff('easy')">Easy</button>
+        <button class="diff-btn medium" onclick="setDiff('medium')">Medium</button>
+        <button class="diff-btn hard" onclick="setDiff('hard')">Hard</button>
+    </div>
+
+    <button class="main btn-hear" onclick="speakWord()">🔊 Hear Word</button>
+    
+    <input type="text" id="wordInput" autocomplete="off" placeholder="..." onkeyup="handleEnter(event)">
+    
+    <div class="controls">
+        <button class="main btn-hint" onclick="giveHint()">💡 Hint</button>
+        <button class="main btn-check" onclick="checkSpelling()">Check</button>
+    </div>
+
+    <div id="feedback">Ready? Click "Hear Word"!</div>
+    <div class="voice-status" id="voiceStatus">Initializing voice...</div>
+</div>
+
+<script>
+    const wordList = {
+        easy: ["Stark", "Neon", "Coup", "Chia", "Towel", "Jolly", "Mince", "Scent", "Yard", "Erode", "Bawl", "Wane", "Paper", "Cone", "Decor", "Mauve", "Duvet", "Apron", "Broth"],
+        medium: ["Scoop", "Breathe", "Holler", "Sundae", "Turtle", "Fortune", "Gradual", "Twirled", "Pieces", "Frozen", "Manger", "Chimes", "Modesty", "Kidney", "Reflect", "Mister", "Warning", "Mutter", "Rocket", "Strong", "Criminal", "Relish", "Dollar", "Cancel", "Ginger", "Cabbage", "Swipe", "Imagery", "Misery", "Pigsty", "Groove", "Infant", "Gnash", "Cartoon", "Klutz", "Envoy", "Dough", "Sprawl", "Museum", "Award", "Parsley", "Standard", "Furious", "Spleen", "Parcel", "Chestnut", "Rivalry", "Tarry", "Banal", "Litmus", "Visage", "Celery", "Fondant"],
+        hard: ["Workhorse", "Loppers", "Peppermint", "Scruple", "Incentive", "Sluggard", "Emotional", "Butterscotch", "Reactionary", "Eavesdrop", "Omission", "Monopolize", "Skateboard", "Priority", "Hospitality", "Squander", "Boycott", "Hexagonal", "Calibrate", "Surrogate", "Ulterior", "Quizzical", "Pinnacle", "Naive", "Sympathy", "Ruminate"]
+    };
+
+    let currentDiff = 'easy';
+    let currentWord = "";
+    let score = 0;
+    let timer;
+    let timeLeft = 60;
+    let hintCount = 0;
+    let nigerianVoice = null;
+    let usedWords = { easy: [], medium: [], hard: [] };
+
+    // Voice setup
+    function loadVoices() {
+        const voices = window.speechSynthesis.getVoices();
+        nigerianVoice = voices.find(v => v.lang === 'en-NG' || v.name.includes('Nigeria'));
+        document.getElementById('voiceStatus').innerText = nigerianVoice ? "✅ Nigerian Accent Active" : "ℹ️ Using default voice (NG not found)";
+    }
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+    loadVoices();
+
+    function setDiff(level) {
+        currentDiff = level;
+        document.querySelectorAll('.diff-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelector('.' + level).classList.add('active');
+        nextWord();
+    }
+
+    function startTimer() {
+        clearInterval(timer);
+        timeLeft = 60;
+        document.getElementById('timerDisplay').innerText = timeLeft + "s";
+        timer = setInterval(() => {
+            timeLeft--;
+            document.getElementById('timerDisplay').innerText = timeLeft + "s";
+            if (timeLeft <= 0) {
+                clearInterval(timer);
+                alert("Time's up! Let's try another word.");
+                nextWord();
+            }
+        }, 1000);
+    }
+
+    function nextWord() {
+        const available = wordList[currentDiff].filter(w => !usedWords[currentDiff].includes(w));
+        
+        // Reset list if all words are used
+        if (available.length === 0) {
+            usedWords[currentDiff] = [];
+            nextWord();
+            return;
+        }
+
+        currentWord = available[Math.floor(Math.random() * available.length)].toLowerCase();
+        usedWords[currentDiff].push(currentWord);
+
+        document.getElementById('wordInput').value = "";
+        document.getElementById('feedback').innerText = "Listen closely!";
+        document.getElementById('feedback').style.color = "#475569";
+        hintCount = 0;
+        startTimer();
+    }
+
+    function speakWord() {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(currentWord);
+        if (nigerianVoice) utterance.voice = nigerianVoice;
+        utterance.rate = 0.8;
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function giveHint() {
+        if (hintCount < currentWord.length - 1) {
+            hintCount++;
+            document.getElementById('wordInput').value = currentWord.substring(0, hintCount);
+        }
+    }
+
+    function checkSpelling() {
+        const userVal = document.getElementById('wordInput').value.trim().toLowerCase();
+        if (userVal === currentWord) {
+            clearInterval(timer);
+            document.getElementById('feedback').innerText = "🌟 Correct! Great job!";
+            document.getElementById('feedback').style.color = "#059669";
+            score += (currentDiff === 'easy' ? 10 : currentDiff === 'medium' ? 20 : 30);
+            updateScore();
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#008751', '#ffffff'] });
+            setTimeout(nextWord, 2000);
+        } else {
+            document.getElementById('feedback').innerText = "Try again, you can do it!";
+            document.getElementById('feedback').style.color = "#dc2626";
+        }
+    }
+
+    function updateScore() {
+        const stars = Math.floor(score / 50);
+        document.getElementById('starContainer').innerText = `Score: ${score} ${"⭐".repeat(stars)}`;
+    }
+
+    function handleEnter(e) { if (e.key === "Enter") checkSpelling(); }
+
+    nextWord();
+</script>
+</body>
+</html>
